@@ -1,0 +1,312 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<title>Goalie Flash</title>
+<style>
+  :root {
+    --fond: #171b36; --carte: #222851; --ligne: #343b73; --texte: #eef0ff;
+    --doux: #aab0e0; --bleu: #4da3ff; --rouge: #ff6b5b; --jaune: #ffc83d;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--fond); color: var(--texte);
+    font: 17px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  main { max-width: 980px; margin: 0 auto; padding: 28px 20px 60px; }
+  h1 { font-size: 30px; margin: 0 0 4px; letter-spacing: -0.01em; }
+  h2 { font-size: 19px; margin: 0 0 12px; }
+  .devise { color: var(--jaune); font-weight: 700; font-size: 19px; margin: 0 0 8px; }
+  .sous { color: var(--doux); margin: 0 0 24px; }
+  .carte { background: var(--carte); border-radius: 16px; padding: 20px; margin-bottom: 18px; }
+  .rangee { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; }
+  .profil {
+    display: flex; align-items: center; gap: 10px; padding: 10px 14px;
+    border: 2px solid var(--ligne); border-radius: 12px; cursor: pointer;
+  }
+  .profil:has(input:checked) { border-color: var(--jaune); }
+  .profil input[type=text] {
+    background: transparent; border: 0; border-bottom: 1px dashed var(--ligne);
+    color: var(--texte); font: inherit; width: 9em; padding: 2px 0;
+  }
+  .note { color: var(--doux); font-size: 14px; margin: 10px 0 0; }
+  label.option { display: flex; gap: 10px; align-items: center; margin-top: 14px; cursor: pointer; }
+  button.grand {
+    font: 700 20px/1 inherit; font-family: inherit; color: #171b36; background: var(--jaune);
+    border: 0; border-radius: 14px; padding: 18px 28px; cursor: pointer;
+  }
+  button.grand:disabled { background: #4a5085; color: #9aa0d0; cursor: not-allowed; }
+  #message { margin: 12px 0 0; color: var(--doux); }
+  canvas { width: 100%; aspect-ratio: 16 / 9; display: block; border-radius: 12px; background: #171b36; }
+  table { width: 100%; border-collapse: collapse; font-size: 15px; }
+  th, td { text-align: left; padding: 8px 6px; border-bottom: 1px solid var(--ligne); white-space: nowrap; }
+  th { color: var(--doux); font-weight: 600; }
+  .vide { color: var(--doux); }
+  ul.securite { margin: 0; padding-left: 20px; color: var(--doux); }
+  .defile { overflow-x: auto; }
+  button.moyen {
+    font: 600 17px/1 inherit; font-family: inherit; color: var(--texte); background: var(--ligne);
+    border: 0; border-radius: 12px; padding: 14px 18px; cursor: pointer;
+  }
+  textarea {
+    width: 100%; min-height: 90px; margin-top: 10px; background: #171b36; color: var(--texte);
+    border: 1px solid var(--ligne); border-radius: 10px; font: 13px/1.3 ui-monospace, monospace; padding: 8px;
+  }
+  .alerte { background: #4a3a12; color: #ffe3a1; border-radius: 12px; padding: 12px 14px; margin: 0 0 18px; }
+  #bilanImport { margin: 12px 0 0; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Goalie Flash</h1>
+  <p class="devise">Vois vite, réagis vite.</p>
+  <p class="sous">Modes Serré (grille serrée), But (cadre grandeur réelle), Bâtons (bâtons qui tombent, à attraper avec la gâchette) et Objets (balles qui sortent d'un tunnel). On change de mode dans le menu du casque.</p>
+
+  <p class="alerte" id="alerteStockage" hidden></p>
+
+  <section class="carte">
+    <h2>Jouer</h2>
+    <ul class="securite">
+      <li>Dégage environ 2 m × 2 m, loin des murs et des meubles.</li>
+      <li>Attache les dragonnes des manettes à tes poignets.</li>
+      <li>Dans les menus, vise avec le rayon et serre la gâchette. Dans le jeu, touche les lumières et les balles avec tes mains (Bâtons : attrape avec la gâchette). Bouton B ou Y : arrêter la partie.</li>
+    </ul>
+    <p style="margin:16px 0 0"><button class="grand" id="entrer" disabled>Entrer dans le casque ▶</button></p>
+    <p id="message">Vérification du casque…</p>
+  </section>
+
+  <section class="carte">
+    <h2>Qui joue ?</h2>
+    <div class="rangee" id="profils"></div>
+    <p class="note">Un prénom ou un surnom suffit. Tout reste dans ce casque : rien n'est envoyé ailleurs.</p>
+    <label class="option">
+      <input type="checkbox" id="formes">
+      Ajouter une forme à chaque couleur (pour ceux qui distinguent mal les couleurs)
+    </label>
+  </section>
+
+
+  <section class="carte" id="sectionApercu">
+    <h2>Aperçu sur ordinateur</h2>
+    <p class="note" style="margin:0 0 12px">Pour voir le jeu sans casque : clic gauche = main gauche, clic droit = main droite.</p>
+    <canvas id="scene"></canvas>
+  </section>
+
+  <section class="carte">
+    <h2>Résultats de <span id="nomResultats"></span></h2>
+    <div class="defile" id="resultats"></div>
+  </section>
+  <section class="carte">
+    <h2>Sauvegarder ou récupérer les résultats</h2>
+    <p class="note" style="margin:0 0 12px">Les résultats restent dans ce navigateur. Garde une copie de temps en temps,
+      ou pour les passer à une autre adresse du jeu. L’import ajoute seulement ce qui manque : rien n’est effacé, rien n’est doublé.</p>
+    <div class="rangee">
+      <button class="moyen" id="exporterFichier">Exporter : télécharger un fichier</button>
+      <button class="moyen" id="exporterTexte">Exporter : copier le texte</button>
+    </div>
+    <div class="rangee" style="margin-top:12px">
+      <button class="moyen" id="choisirFichier">Importer un fichier…</button>
+      <input type="file" id="fichierImport" accept=".json,application/json,text/plain" hidden>
+      <button class="moyen" id="importerTexte">Importer le texte collé ci-dessous</button>
+    </div>
+    <textarea id="texteEchange" placeholder="Le texte exporté apparaît ici. Pour importer, colle ici le texte copié sur l’autre site."></textarea>
+    <p id="bilanImport" class="note"></p>
+    <p class="note" id="etatPersistance"></p>
+  </section>
+  <p class="note" id="version"></p>
+</main>
+
+<script type="module">
+  import { creerJeu, vrDisponible } from './src/commun/moteur.js?v=2d84844';
+  import * as stockage from './src/commun/stockage.js?v=2d84844';
+  import { serre } from './src/modes/serre.js?v=2d84844';
+  import { but } from './src/modes/but.js?v=2d84844';
+  import { batons } from './src/modes/batons.js?v=2d84844';
+  import { objets } from './src/modes/objets.js?v=2d84844';
+  import { VERSION } from './src/version.js?v=2d84844';
+  document.getElementById('version').textContent = `Version ${VERSION}`;
+
+  const jeu = creerJeu(document.getElementById('scene'), [serre, but, batons, objets], {
+    surPartieTerminee: afficher,
+    surSortieVR: afficher,
+  });
+  window.jeuVR = jeu;
+
+  function afficher() {
+    const d = stockage.lire();
+    const conteneur = document.getElementById('profils');
+    conteneur.replaceChildren(
+      ...d.profils.map((p) => {
+        const l = document.createElement('label');
+        l.className = 'profil';
+        l.innerHTML = `<input type="radio" name="profil"> <input type="text" maxlength="20" aria-label="Nom du profil">`;
+        const [radio, nom] = l.querySelectorAll('input');
+        radio.checked = p.id === d.profilActif;
+        nom.value = p.nom;
+        radio.addEventListener('change', () => {
+          stockage.modifier((x) => (x.profilActif = p.id));
+          afficher();
+          jeu.rafraichir();
+        });
+        nom.addEventListener('change', () => {
+          const v = nom.value.trim() || p.nom;
+          stockage.modifier((x) => (x.profils.find((q) => q.id === p.id).nom = v));
+          afficher();
+          jeu.rafraichir();
+        });
+        return l;
+      }),
+    );
+    document.getElementById('formes').checked = d.formes;
+
+    montrerAlerte();
+    const actif = stockage.profilActif(d);
+    document.getElementById('nomResultats').textContent = actif.nom;
+    const parties = (d.parties[actif.id] ?? []).slice().reverse();
+    const zone = document.getElementById('resultats');
+    if (!parties.length) {
+      zone.innerHTML = '<p class="vide">Aucune partie pour l’instant.</p>';
+      return;
+    }
+    // Tout ce qui vient des données (et donc d'un import) est neutralisé avant
+    // d'entrer dans la page : un fichier piégé ne peut pas y glisser de code.
+    const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+    const ms = (v) => (v == null ? '—' : `${esc(v)} ms`);
+    const lignes = parties.map((r) => {
+      const date = new Date(r.date).toLocaleString('fr-CA', { dateStyle: 'medium', timeStyle: 'short' });
+      const erreurs =
+        r.type === 'cadre' ? `${esc(r.pieges)} piège(s)` : r.type === 'mains' ? `${esc(r.mauvaiseMain)} mauvaise main` : '—';
+      return `<tr><td>${esc(date)}</td><td>${esc(r.nomMode)}</td><td>${typeof r.niveau === 'number' ? `${r.niveau} · ` : ''}${esc(r.nomNiveau)}</td><td>${esc(r.reussite ?? '—')} %</td>
+        <td>${ms(r.trMoyen)}</td><td>${ms(r.trMeilleur)}</td><td>${ms(r.trGauche)} / ${ms(r.trDroite)}</td>
+        <td>${esc(r.manquees)}</td><td>${erreurs}</td></tr>`;
+    });
+    zone.innerHTML = `<table><thead><tr><th>Date</th><th>Mode</th><th>Niveau</th><th>Réussite</th><th>Temps moyen</th>
+      <th>Meilleur</th><th>Gauche / droite</th><th>Manquées</th><th>Autres erreurs</th></tr></thead>
+      <tbody>${lignes.join('')}</tbody></table>`;
+  }
+
+  // ---------- Sauvegarde : export et import ----------
+  const bilan = document.getElementById('bilanImport');
+  const zoneTexte = document.getElementById('texteEchange');
+  const dire = (texte, ok = true) => {
+    bilan.textContent = texte;
+    bilan.style.color = ok ? '#7fe0a0' : '#ffc83d';
+  };
+  const texteExport = () => JSON.stringify(stockage.exporter(), null, 1);
+  const nbParties = (d) => {
+    const n = Object.values(d.parties).reduce((t, l) => t + l.length, 0);
+    return `${n} partie${n > 1 ? 's' : ''}`;
+  };
+
+  document.getElementById('exporterFichier').addEventListener('click', () => {
+    const jour = new Date().toISOString().slice(0, 10);
+    const lien = document.createElement('a');
+    lien.href = URL.createObjectURL(new Blob([texteExport()], { type: 'application/json' }));
+    lien.download = `goalie-flash-resultats-${jour}.json`;
+    document.body.append(lien);
+    lien.click();
+    lien.remove();
+    setTimeout(() => URL.revokeObjectURL(lien.href), 10000);
+    dire(`Fichier téléchargé (${nbParties(stockage.lire())}). Dans le casque, il est dans le dossier Téléchargements.`);
+  });
+
+  document.getElementById('exporterTexte').addEventListener('click', async () => {
+    zoneTexte.value = texteExport();
+    zoneTexte.select();
+    let copie = false;
+    try {
+      await navigator.clipboard.writeText(zoneTexte.value);
+      copie = true;
+    } catch {
+      try { copie = document.execCommand('copy'); } catch { copie = false; }
+    }
+    dire(copie
+      ? `Texte copié (${nbParties(stockage.lire())}). Ouvre l’autre site, colle-le dans cette même case, puis « Importer le texte collé ».`
+      : 'Le texte est dans la case ci-dessous, déjà sélectionné : copie-le (maintiens la gâchette sur le texte, puis « Copier »).');
+  });
+
+  function faireImport(texte) {
+    try {
+      const r = stockage.importer(texte);
+      const profils = r.profilsAjoutes.length ? ` Profil(s) ajouté(s) : ${r.profilsAjoutes.join(', ')}.` : '';
+      dire(`Import réussi : ${r.partiesAjoutees} partie(s) ajoutée(s), ${r.partiesDejaLa} déjà présente(s).${profils}`);
+      afficher();
+      jeu.rafraichir();
+    } catch (e) {
+      console.error(e);
+      dire(e.message, false);
+    }
+  }
+  const choix = document.getElementById('fichierImport');
+  document.getElementById('choisirFichier').addEventListener('click', () => choix.click());
+  choix.addEventListener('change', async () => {
+    const f = choix.files?.[0];
+    if (f) faireImport(await f.text());
+    choix.value = '';
+  });
+  document.getElementById('importerTexte').addEventListener('click', () => {
+    if (!zoneTexte.value.trim()) return dire('La case est vide : colle d’abord le texte exporté.', false);
+    faireImport(zoneTexte.value);
+  });
+
+  function montrerAlerte() {
+    const a = stockage.alerteStockage();
+    const el = document.getElementById('alerteStockage');
+    el.hidden = !a;
+    el.textContent = a ?? '';
+  }
+
+  stockage.demanderPersistance().then((ok) => {
+    document.getElementById('etatPersistance').textContent =
+      ok === true ? 'Ce navigateur s’engage à ne pas effacer ces résultats de lui-même.'
+      : ok === false ? 'Ce navigateur n’a pas promis de garder ces résultats s’il manque d’espace : exporte-les de temps en temps.'
+      : '';
+  });
+
+  document.getElementById('formes').addEventListener('change', (e) => {
+    stockage.modifier((d) => (d.formes = e.target.checked));
+    jeu.rafraichir();
+  });
+
+  const bouton = document.getElementById('entrer');
+  const message = document.getElementById('message');
+  vrDisponible().then((ok) => {
+    if (ok) {
+      // Dans le casque : pas d'aperçu à plat, qui ressemble au jeu mais reste un écran.
+      document.getElementById('sectionApercu').hidden = true;
+      bouton.disabled = false;
+      message.textContent =
+        'Appuie sur le bouton jaune : tout le décor change autour de toi. ' +
+        'Si la page reste devant toi comme un écran, tu n’es pas encore dans le jeu.';
+      return;
+    }
+    // On laisse quand même essayer s'il y a de quoi, et on dit pourquoi.
+    bouton.disabled = !navigator.xr;
+    if (!window.isSecureContext) {
+      message.textContent = 'Réalité virtuelle impossible : la page n’est pas sécurisée (adresse sans https).';
+    } else if (!navigator.xr) {
+      message.textContent =
+        'Pas de réalité virtuelle dans ce navigateur. Sur ordinateur, c’est normal : essaie l’aperçu plus bas. ' +
+        'Dans le casque, ouvre la page avec l’application Browser de Meta.';
+    } else {
+      message.textContent =
+        'Ce navigateur dit ne pas pouvoir lancer la réalité virtuelle. Essaie quand même le bouton : ' +
+        'il écrira l’erreur ici.';
+    }
+  });
+  bouton.addEventListener('click', async () => {
+    try {
+      await jeu.entrerVR();
+    } catch (e) {
+      console.error(e);
+      message.textContent = `Impossible d’entrer dans le casque : ${e.name} — ${e.message}`;
+      message.style.color = '#ffc83d';
+    }
+  });
+
+  afficher();
+</script>
+</body>
+</html>
